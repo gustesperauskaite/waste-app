@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atliekų Rūšiavimo Padėjėjas</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.11.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        
+        .camera-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto 20px;
+            border-radius: 15px;
+            overflow: hidden;
+            background: #f0f0f0;
+        }
+        
+        #webcam {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        
+        #canvas {
+            display: none;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        button {
+            padding: 15px 30px;
+            font-size: 16px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+            flex: 1;
+            min-width: 140px;
+        }
+        
+        #startCamera {
+            background: #4CAF50;
+            color: white;
+        }
+        
+        #startCamera:hover {
+            background: #45a049;
+        }
+        
+        #captureBtn {
+            background: #2196F3;
+            color: white;
+        }
+        
+        #captureBtn:hover {
+            background: #0b7dda;
+        }
+        
+        #captureBtn:disabled {
+            background: #cccccc;
+            cursor: not-allowed;
+        }
+        
+        .upload-section {
+            margin: 20px 0;
+            text-align: center;
+        }
+        
+        #imageUpload {
+            display: none;
+        }
+        
+        .upload-label {
+            display: inline-block;
+            padding: 15px 30px;
+            background: #FF9800;
+            color: white;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        
+        .upload-label:hover {
+            background: #F57C00;
+        }
+        
+        #result {
+            margin-top: 30px;
+            padding: 25px;
+            background: #f8f9fa;
+            border-radius: 15px;
+            display: none;
+        }
+        
+        .result-title {
+            font-size: 20px;
+            color: #333;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+        
+        .prediction {
+            padding: 15px;
+            margin: 10px 0;
+            background: white;
+            border-radius: 10px;
+            border-left: 5px solid #4CAF50;
+        }
+        
+        .prediction.top {
+            background: #e8f5e9;
+            border-left-width: 8px;
+        }
+        
+        .item-name {
+            font-size: 18px;
+            font-weight: bold;
+            color: #2c3e50;
+            margin-bottom: 5px;
+        }
+        
+        .disposal-info {
+            color: #e74c3c;
+            font-weight: bold;
+            margin-top: 8px;
+            font-size: 16px;
+        }
+        
+        .confidence {
+            color: #7f8c8d;
+            font-size: 14px;
+        }
+        
+        .loading {
+            text-align: center;
+            color: #666;
+            padding: 20px;
+        }
+        
+        .info-box {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border-left: 4px solid #2196F3;
+        }
+        
+        .info-box h3 {
+            color: #1976d2;
+            margin-bottom: 8px;
+            font-size: 16px;
+        }
+        
+        .info-box p {
+            color: #555;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        
+        .disposal-categories {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-top: 20px;
+        }
+        
+        .category {
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        .category.plastikas {
+            background: #FFC107;
+            color: #000;
+        }
+        
+        .category.popierius {
+            background: #2196F3;
+            color: #fff;
+        }
+        
+        .category.buitines {
+            background: #424242;
+            color: #fff;
+        }
+        
+        .category.vaistines {
+            background: #4CAF50;
+            color: #fff;
+        }
+
+        @media (max-width: 480px) {
+            .container {
+                padding: 20px;
+            }
+            
+            h1 {
+                font-size: 24px;
+            }
+            
+            button {
+                min-width: 120px;
+                padding: 12px 20px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>♻️ Atliekų Rūšiavimo Padėjėjas</h1>
+        <p class="subtitle">8 klasės projektas apie atliekų tvarkymą</p>
+        
+        <div class="info-box">
+            <h3>Kaip naudotis:</h3>
+            <p>1. Įjunkite kamerą arba įkelkite nuotrauką<br>
+               2. Nufotografuokite atlieką<br>
+               3. Sužinosite, į kurį konteinerį ją išmesti!</p>
+        </div>
+        
+        <div class="camera-container">
+            <video id="webcam" autoplay playsinline></video>
+            <canvas id="canvas"></canvas>
+        </div>
+        
+        <div class="controls">
+            <button id="startCamera">📷 Įjungti Kamerą</button>
+            <button id="captureBtn" disabled>📸 Fotografuoti</button>
+        </div>
+        
+        <div class="upload-section">
+            <label for="imageUpload" class="upload-label">
+                📁 Arba įkelti nuotrauką
+            </label>
+            <input type="file" id="imageUpload" accept="image/*" capture="environment">
+        </div>
+        
+        <div id="result">
+            <div class="result-title">Rezultatai:</div>
+            <div id="predictions"></div>
+        </div>
+        
+        <div class="disposal-categories">
+            <div class="category plastikas">🟡 GELTONAS<br>Plastikas, metalas</div>
+            <div class="category popierius">🔵 MĖLYNAS<br>Popierius, kartonas</div>
+            <div class="category buitines">⚫ JUODAS<br>Mišrios atliekos</div>
+            <div class="category vaistines">🟢 ŽALIAS<br>Stiklas</div>
+        </div>
+        
+        <div class="info-box" style="margin-top: 20px; background: #f0f0f0; border-left-color: #4CAF50;">
+            <h3 style="color: #4CAF50;">💡 Svarbu žinoti:</h3>
+            <p style="font-size: 13px;">
+                <strong>Pakuotes prieš išmetant reikia:</strong><br>
+                ✓ Ištuštinti<br>
+                ✓ Nuplaukti (jei reikia)<br>
+                ✓ Supresuoti (taupoma vieta)<br>
+                <br>
+                <strong>Daugiau informacijos:</strong><br>
+                🌐 <a href="https://www.zaliasistaskas.lt/teisingo-rusiavimo-atmintine/" target="_blank" style="color: #4CAF50; font-weight: bold;">www.zaliasistaskas.lt</a>
+            </p>
+        </div>
+    </div>
+
+    <script>
+        let model;
+        let stream;
+        const webcam = document.getElementById('webcam');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const startCameraBtn = document.getElementById('startCamera');
+        const captureBtn = document.getElementById('captureBtn');
+        const imageUpload = document.getElementById('imageUpload');
+        const result = document.getElementById('result');
+        const predictions = document.getElementById('predictions');
+        
+        // Labels with disposal information (pagal Žaliasis Taškas taisykles)
+        const labels = [
+            { name: "Plastikiniai buteliukai", container: "🟡 GELTONAS konteineris", icon: "♻️", color: "#FFC107" },
+            { name: "Skardinės", container: "🟡 GELTONAS konteineris", icon: "♻️", color: "#FFC107" },
+            { name: "Plastikiniai maišeliai", container: "🟡 GELTONAS konteineris", icon: "♻️", color: "#FFC107" },
+            { name: "Popierius", container: "🔵 MĖLYNAS konteineris", icon: "📄", color: "#2196F3" },
+            { name: "Kartoninės dėžės", container: "🔵 MĖLYNAS konteineris", icon: "📄", color: "#2196F3" },
+            { name: "Sauskelnės", container: "⚫ JUODAS konteineris (mišrios)", icon: "🗑️", color: "#424242" },
+            { name: "Tualetinis popierius", container: "⚫ JUODAS konteineris (mišrios)", icon: "🗑️", color: "#424242" },
+            { name: "Pakeliai", container: "🟡 GELTONAS konteineris", icon: "♻️", color: "#FFC107" },
+            { name: "Medikamentai", container: "💊 Grąžinti į VAISTINĘ", icon: "💊", color: "#E91E63" },
+            { name: "Rašomosios priemonės", container: "⚫ JUODAS konteineris (mišrios)", icon: "🗑️", color: "#424242" }
+        ];
+        
+        // Load model from Teachable Machine
+        async function loadModel() {
+            try {
+                predictions.innerHTML = '<div class="loading">⏳ Kraunamas modelis...</div>';
+                result.style.display = 'block';
+                
+                const modelURL = 'https://teachablemachine.withgoogle.com/models/RrneMB2GB/model.json';
+                const metadataURL = 'https://teachablemachine.withgoogle.com/models/RrneMB2GB/metadata.json';
+                
+                // Load the model and metadata
+                model = await tmImage.load(modelURL, metadataURL);
+                
+                predictions.innerHTML = '<div class="loading">✅ Modelis paruoštas! Galite pradėti naudoti.</div>';
+                setTimeout(() => {
+                    result.style.display = 'none';
+                }, 2000);
+            } catch (error) {
+                console.error('Model loading error:', error);
+                predictions.innerHTML = '<div class="loading">❌ Klaida kraunant modelį: ' + error.message + '<br>Patikrinkite interneto ryšį.</div>';
+            }
+        }
+        
+        // Start camera
+        startCameraBtn.addEventListener('click', async () => {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment' },
+                    audio: false 
+                });
+                webcam.srcObject = stream;
+                captureBtn.disabled = false;
+                startCameraBtn.textContent = '✅ Kamera įjungta';
+                startCameraBtn.disabled = true;
+            } catch (error) {
+                alert('Nepavyko įjungti kameros. Patikrinkite leidimus.');
+                console.error('Camera error:', error);
+            }
+        });
+        
+        // Capture and classify
+        captureBtn.addEventListener('click', () => {
+            canvas.width = webcam.videoWidth;
+            canvas.height = webcam.videoHeight;
+            ctx.drawImage(webcam, 0, 0);
+            classifyImage(canvas);
+        });
+        
+        // Upload image
+        imageUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        canvas.width = img.width;
+                        canvas.height = img.height;
+                        ctx.drawImage(img, 0, 0);
+                        classifyImage(canvas);
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        // Classify image
+        async function classifyImage(canvas) {
+            if (!model) {
+                alert('Modelis dar nepasiruošė. Palaukite...');
+                return;
+            }
+            
+            predictions.innerHTML = '<div class="loading">🔍 Analizuojama...</div>';
+            result.style.display = 'block';
+            
+            try {
+                // Use Teachable Machine prediction
+                const prediction = await model.predict(canvas);
+                
+                // Get only the top prediction
+                let maxProb = 0;
+                let maxIndex = 0;
+                
+                for (let i = 0; i < prediction.length; i++) {
+                    if (prediction[i].probability > maxProb) {
+                        maxProb = prediction[i].probability;
+                        maxIndex = i;
+                    }
+                }
+                
+                const topResult = {
+                    label: labels[maxIndex],
+                    probability: maxProb
+                };
+                
+                // Display only top result
+                displayResults([topResult]);
+                
+            } catch (error) {
+                console.error('Classification error:', error);
+                predictions.innerHTML = '<div class="loading">❌ Klaida analizuojant: ' + error.message + '</div>';
+            }
+        }
+        function displayResults(results) {
+            const topResult = results[0];
+            
+            predictions.innerHTML = `
+                <div class="prediction top" style="border-left-color: ${topResult.label.color}; background: ${topResult.label.color}15;">
+                    <div style="font-size: 48px; text-align: center; margin-bottom: 15px;">
+                        ${topResult.label.icon}
+                    </div>
+                    <div class="item-name" style="font-size: 24px; text-align: center;">
+                        ${topResult.label.name}
+                    </div>
+                    <div class="disposal-info" style="font-size: 28px; text-align: center; color: ${topResult.label.color}; margin-top: 20px; font-weight: bold;">
+                        ${topResult.label.container}
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Initialize
+        loadModel();
+    </script>
+</body>
+</html>
